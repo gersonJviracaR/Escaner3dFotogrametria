@@ -25,6 +25,34 @@ Celular Android (Flutter)  ──HTTP/Wi-Fi local──▶  Servidor local en la
                                                    → scanner_view: vista general y de detalle
 ```
 
+## Inicio rápido
+
+Con los requisitos instalados (ver [Requisitos](#requisitos-windows-11)):
+
+1. **Compilar el servidor** (desde `server\`; la primera vez necesita internet y tarda de 10 a 90 minutos):
+   ```powershell
+   cd server
+   cmake --preset windows-release
+   cmake --build build --config Release
+   ```
+2. **Abrir el cortafuegos** (una sola vez, en una PowerShell como administrador, desde la raíz del repositorio):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\open-firewall.ps1
+   ```
+3. **Arrancar el servidor** (desde `server\`):
+   ```powershell
+   .\build\Release\scanner_server.exe --port 8080 --data-dir ..\sessions
+   ```
+4. **Enviar fotos desde la app**: escribe en la app la dirección `IP:8080` que muestra el servidor, toma las fotos y pulsa **Enviar sesión** (ver [Usar](#usar)). La sesión queda en `sessions\<id>\`.
+5. **Ejecutar el pipeline** (desde la raíz del repositorio):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\run-pipeline.ps1 -Session sessions\<id>
+   ```
+6. **Ver el modelo** (desde `server\`):
+   ```powershell
+   .\build\Release\scanner_view.exe --session ..\sessions\<id> --mesh
+   ```
+
 ## Estado
 
 | Sprint | Epic | Estado |
@@ -33,6 +61,13 @@ Celular Android (Flutter)  ──HTTP/Wi-Fi local──▶  Servidor local en la
 | 2 | Características y geometría epipolar | **Completo** (ver [docs/sprint2-reporte.md](docs/sprint2-reporte.md)) |
 | 3 | Reconstrucción dispersa y bundle adjustment | **Completo**, con resultado parcial en la sesión real: 11 de 34 cámaras (ver [docs/sprint3-reporte.md](docs/sprint3-reporte.md)) |
 | 4 | Malla texturizada, exportación y precisión | **Completo** (ver [docs/sprint4-reporte.md](docs/sprint4-reporte.md)) |
+
+**Corrección v1.0.1** (posterior a la entrega `v1.0`):
+- La reconstrucción busca la focal del par inicial (`searchInitialFocal`). Si la focal del EXIF no triangula ningún punto del par inicial, prueba una rejilla de factores de focal (0,80 a 1,40) solo para ese par; después el bundle adjustment refina f como siempre.
+- Con la sesión `llamav2` las cámaras registradas pasaron de **2 a 41 de 41** (factor elegido 1,15; f final 3216 px).
+- La sesión `tenis` no cambia: la rejilla no se activa.
+
+Detalles en [docs/sprint3-reporte.md](docs/sprint3-reporte.md) y [docs/sprint4-reporte.md](docs/sprint4-reporte.md), sección «Corrección posterior».
 
 ## Estructura
 
@@ -55,7 +90,33 @@ sessions\<id>\   (no se sube) fotos, manifiesto y todas las salidas del pipeline
 - Git, CMake ≥ 3.21 y Visual Studio 2022 Build Tools con la carga de trabajo de C++.
 - vcpkg en `C:\vcpkg`, con la variable de usuario `VCPKG_ROOT=C:\vcpkg`.
 - Flutter (canal stable) y Android Studio (aporta el SDK de Android y el JDK), solo si vas a compilar la app.
-- Opcional, para los Sprints 2 a 4: COLMAP en `C:\tools\colmap` y una GPU NVIDIA con CUDA.
+- **COLMAP con CUDA** en `C:\tools\colmap` y una **GPU NVIDIA con CUDA**: hacen falta para llegar al OBJ.
+  - Sin GPU con CUDA no funciona la densificación (HU-19), y sin ella no hay malla, textura ni OBJ.
+  - Los Sprints 1 a 3 (captura, emparejamiento y reconstrucción dispersa) funcionan sin GPU.
+
+Versiones usadas en el equipo de desarrollo (detalle en [docs/entorno.md](docs/entorno.md)):
+
+| Herramienta | Versión |
+|---|---|
+| CMake | 4.4.4 |
+| Visual Studio 2022 Build Tools (MSVC) | 17.14.45 (compilador 19.44.35230) |
+| vcpkg | 2026-10-29 |
+| OpenCV (vcpkg) | 4.14.0 |
+| Ceres Solver (vcpkg) | 2.2.0 |
+| COLMAP | 4.2.1 con CUDA |
+| Flutter | 3.50.1 stable (Dart 3.14.0) |
+
+**La primera compilación necesita internet.** vcpkg descarga y compila todas las dependencias (OpenCV, Ceres, etc.), lo que tarda de 10 a 90 minutos según el equipo. Sin conexión no se puede compilar desde cero; las compilaciones siguientes usan la caché de vcpkg.
+
+### COLMAP
+
+- **Ruta esperada:** `C:\tools\colmap\COLMAP.bat`.
+- **Otra ruta:** las herramientas aceptan `--colmap <ruta>` (`scanner_dense`, `scanner_accuracy`), y `run-pipeline.ps1` acepta `-Colmap <ruta>`.
+- **Versión, comandos usados y diferencias encontradas:** [docs/colmap.md](docs/colmap.md).
+
+### Datos de ejemplo
+
+Las sesiones de fotos (`sessions\`) **no se incluyen en el repositorio**: hay que crear una con la app (ver [Usar](#usar)). Las sesiones `tenis` y `llamav2` que se citan en los reportes existen solo en el equipo de desarrollo.
 
 Para ver qué tienes instalado y qué falta:
 
@@ -238,10 +299,16 @@ Las imágenes del visor están en [docs/img](docs/img), y los detalles en [docs/
 - **Escala arbitraria** salvo que se indique `--scale-ref` con una medida real.
 - **Capturas.** Evitar contraluz y fondos sin textura, tomar fotos nítidas cada ~10° y no repetir fotos fuera de orden.
 
+## Problemas frecuentes
+
+- **"No se reconoce `.\build\Release\...exe`".** Los ejecutables se lanzan desde la carpeta `server\`, no desde la raíz del repositorio: haz primero `cd server`. El pipeline (`scripts\run-pipeline.ps1`), en cambio, se ejecuta desde la raíz.
+- **"clave desconocida en matching" o "clave desconocida en reconstruction".** El ejecutable (por ejemplo `scanner_server.exe`) es anterior al `config.default.json` que tiene al lado. Vuelve a compilar con `cmake --build build --config Release` desde `server\`.
+- **No recompiles con el servidor encendido.** `scanner_server.exe` en marcha bloquea el ejecutable y las DLL de `build\Release`, y la compilación falla (por ejemplo con `LNK1104`). Detén el servidor con Ctrl+C antes de compilar.
+
 ## Tecnologías
 
 C++17, CMake, vcpkg, OpenCV, Ceres Solver, cpp-httplib, nlohmann-json, GoogleTest y COLMAP en el servidor; Flutter (Dart) y Kotlin, para el sensor de orientación, en la app. Por restricción de la materia, el proyecto no usa Python.
 
 ## Licencia
 
-Por definir.
+Proyecto académico de la UMSS, Graficación por Computadora.
