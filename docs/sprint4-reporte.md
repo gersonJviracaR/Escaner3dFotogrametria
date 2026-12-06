@@ -127,7 +127,7 @@ Con 11 imágenes a 1600 px, `patch_match_stereo` usó ~1,4 GB de memoria de GPU 
 | Caras con textura | 76,1 % | 50,8 % |
 | Atlas | 4095×3730, cartas al 0,69 | 4093×3985, cartas al 0,52 |
 
-La primera corrida con las poses de COLMAP la detuvo Claude Code porque **el sistema se quedó sin memoria** (iba en 38 de ~60 mapas de profundidad). Por indicación del usuario se repitió con el mismo `max_image_size` 1600, después de cerrar otros programas, y terminó bien. No hizo falta bajar a 1200.
+La primera corrida con las poses de COLMAP se detuvo porque **el sistema se quedó sin memoria** (iba en 38 de ~60 mapas de profundidad). Por indicación del usuario se repitió con el mismo `max_image_size` 1600, después de cerrar otros programas, y terminó bien. No hizo falta bajar a 1200.
 
 Con 30 cámaras, COLMAP también reconstruye **mucho del entorno** (piso, muebles, ventana): la malla tiene 60 componentes.
 
